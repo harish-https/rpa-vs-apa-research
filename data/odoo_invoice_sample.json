@@ -1,0 +1,27 @@
+{
+  "invoice_number": "ODOO-001",
+  "customer": "Test Customer One",
+  "untaxed_total": 600.0,
+  "tax_total": 108.0,
+  "total": 708.0,
+  "lines": [
+    {
+      "product": "Item A",
+      "quantity": 2,
+      "unit_price": 100.0,
+      "tax": "GST 18% (test)"
+    },
+    {
+      "product": "Item B",
+      "quantity": 1,
+      "unit_price": 250.0,
+      "tax": "GST 18% (test)"
+    },
+    {
+      "product": "Item C",
+      "quantity": 3,
+      "unit_price": 50.0,
+      "tax": "GST 18% (test)"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+# Secrets & environment
+.env
+rpa/odoo_storage_state.json
+
+# RPA logs & screenshots
+rpa/logs/
+logs/screenshots/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Generated chart images
+results/*.png
+benchmark/results/*.png
+
+# Note: spend_log.csv is intentionally NOT ignored so project spend stays tracked.
+!spend_log.csv
+
+.venv/
+logs/

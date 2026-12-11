@@ -1,0 +1,287 @@
+[
+  {
+    "invoice_number": "INV-101",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 1, "rate": 500.0 },
+      { "name": "Item B", "qty": 2, "rate": 120.0 },
+      { "name": "Item C", "qty": 1, "rate": 850.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-102",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 3, "rate": 480.0 },
+      { "name": "Item B", "qty": 4, "rate": 110.0 },
+      { "name": "Item C", "qty": 2, "rate": 800.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-103",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 5, "rate": 450.0 },
+      { "name": "Item B", "qty": 1, "rate": 130.0 },
+      { "name": "Item C", "qty": 3, "rate": 820.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-104",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 2, "rate": 510.0 },
+      { "name": "Item B", "qty": 6, "rate": 105.0 },
+      { "name": "Item C", "qty": 1, "rate": 900.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-105",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 4, "rate": 495.0 },
+      { "name": "Item B", "qty": 3, "rate": 125.0 },
+      { "name": "Item C", "qty": 2, "rate": 840.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-106",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 6, "rate": 470.0 },
+      { "name": "Item B", "qty": 2, "rate": 140.0 },
+      { "name": "Item C", "qty": 1, "rate": 860.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-107",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 1, "rate": 520.0 },
+      { "name": "Item B", "qty": 8, "rate": 115.0 },
+      { "name": "Item C", "qty": 2, "rate": 830.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-108",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 7, "rate": 460.0 },
+      { "name": "Item B", "qty": 5, "rate": 120.0 },
+      { "name": "Item C", "qty": 4, "rate": 790.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-109",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 2, "rate": 505.0 },
+      { "name": "Item B", "qty": 3, "rate": 135.0 },
+      { "name": "Item C", "qty": 2, "rate": 875.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-110",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 3, "rate": 490.0 },
+      { "name": "Item B", "qty": 7, "rate": 112.0 },
+      { "name": "Item C", "qty": 1, "rate": 880.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-111",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 5, "rate": 475.0 },
+      { "name": "Item B", "qty": 4, "rate": 118.0 },
+      { "name": "Item C", "qty": 3, "rate": 810.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-112",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 2, "rate": 530.0 },
+      { "name": "Item B", "qty": 6, "rate": 122.0 },
+      { "name": "Item C", "qty": 2, "rate": 845.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-113",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 4, "rate": 500.0 },
+      { "name": "Item B", "qty": 2, "rate": 150.0 },
+      { "name": "Item C", "qty": 1, "rate": 890.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-114",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 8, "rate": 455.0 },
+      { "name": "Item B", "qty": 3, "rate": 128.0 },
+      { "name": "Item C", "qty": 2, "rate": 825.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-115",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 3, "rate": 515.0 },
+      { "name": "Item B", "qty": 5, "rate": 120.0 },
+      { "name": "Item C", "qty": 3, "rate": 850.0 }
+    ],
+    "expected_outcome": "success"
+  },
+  {
+    "invoice_number": "INV-116",
+    "date": "20260401",
+    "customer": "Fake Customer Zephyr",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 2, "rate": 500.0 },
+      { "name": "Item B", "qty": 1, "rate": 120.0 },
+      { "name": "Item C", "qty": 1, "rate": 850.0 }
+    ],
+    "expected_outcome": "error",
+    "failure_reason": "unknown_customer"
+  },
+  {
+    "invoice_number": "INV-117",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 99,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 2, "rate": 500.0 },
+      { "name": "Item B", "qty": 2, "rate": 120.0 },
+      { "name": "Item C", "qty": 1, "rate": 850.0 }
+    ],
+    "expected_outcome": "error",
+    "failure_reason": "wrong_tax_rate"
+  },
+  {
+    "invoice_number": "INV-101",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 1, "rate": 500.0 },
+      { "name": "Item B", "qty": 2, "rate": 120.0 },
+      { "name": "Item C", "qty": 1, "rate": 850.0 }
+    ],
+    "expected_outcome": "error",
+    "failure_reason": "duplicate_invoice_number"
+  },
+  {
+    "invoice_number": "INV-119",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": 2, "rate": 500.0 },
+      { "name": "Nonexistent Item X", "qty": 3, "rate": 120.0 },
+      { "name": "Item C", "qty": 1, "rate": 850.0 }
+    ],
+    "expected_outcome": "error",
+    "failure_reason": "missing_item"
+  },
+  {
+    "invoice_number": "INV-120",
+    "date": "20260401",
+    "customer": "Test Customer One",
+    "sales_ledger": "Sales",
+    "tax_rate": 18,
+    "tax_ledgers": ["Output CGST", "Output SGST"],
+    "items": [
+      { "name": "Item A", "qty": "", "rate": 500.0 },
+      { "name": "Item B", "qty": 2, "rate": 120.0 },
+      { "name": "Item C", "qty": 1, "rate": 850.0 }
+    ],
+    "expected_outcome": "error",
+    "failure_reason": "blank_quantity"
+  }
+]
