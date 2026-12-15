@@ -50,13 +50,15 @@ SELECTORS = {
 
     # BEST GUESS SELECTOR: Customer Many2One autocomplete input on the invoice form.
     "customer_input": ("css", "div[name='partner_id'] input"),
-    # BEST GUESS SELECTOR: Customer Reference field storing our external invoice_number.
+    # VERIFIED LIVE (INV/26-27/0004): Customer Reference field inside the 'Other Info' tab.
     "reference_input": ("css", "div[name='ref'] input"),
     # BEST GUESS SELECTOR: Autocomplete dropdown option item for Many2One / Many2Many fields.
     "autocomplete_item": ("css", ".o-autocomplete--dropdown-menu a, .o-autocomplete--dropdown-item"),
 
     # BEST GUESS SELECTOR: 'Invoice Lines' tab on the customer invoice form.
     "tab_invoice_lines": ("role_tab", "Invoice Lines"),
+    # VERIFIED LIVE (INV/26-27/0004): 'Other Info' tab containing Customer Reference (ref).
+    "tab_other_info": ("role_tab", "Other Info"),
     # VERIFIED FROM HTML (logs/fill_lines_failed.html): Invoice Lines One2many container.
     "invoice_lines_table": ("css", "div[name='invoice_line_ids']"),
     # VERIFIED FROM HTML (logs/fill_lines_failed.html): 'Add a line' button inside the add-row cell.
@@ -526,6 +528,48 @@ def _wait_for_stable_totals(page, timeout_ms: int = STEP_TIMEOUT_MS) -> tuple[fl
     return last_read
 
 
+def _launch_browser(playwright, headed: bool = False):
+    """Launch Chromium, falling back to system Chrome if bundled shell is absent."""
+    kwargs = {"headless": not headed, "slow_mo": 250 if headed else 0}
+    try:
+        return playwright.chromium.launch(**kwargs)
+    except Exception as exc:
+        if "Executable doesn't exist" in str(exc):
+            return playwright.chromium.launch(**kwargs, channel="chrome")
+        raise
+
+
+def _normalize_invoice_payload(invoice: dict) -> tuple[list[dict], float, float, float]:
+    """Normalize either Odoo-style ('lines') or shared ('items') invoice JSON."""
+    raw_lines = invoice.get("lines")
+    if raw_lines:
+        lines = list(raw_lines)
+        expected_untaxed = round(
+            float(invoice.get("untaxed_total", sum(float(l["quantity"]) * float(l["unit_price"]) for l in lines))),
+            2,
+        )
+        expected_tax = round(float(invoice.get("tax_total", 0.0)), 2)
+        expected_total = round(float(invoice.get("total", expected_untaxed + expected_tax)), 2)
+        return lines, expected_untaxed, expected_tax, expected_total
+
+    raw_items = invoice.get("items") or []
+    tax_rate = float(invoice.get("tax_rate") or 0.0)
+    tax_label = f"GST {int(tax_rate) if tax_rate.is_integer() else tax_rate}% (test)" if tax_rate > 0 else ""
+    lines = [
+        {
+            "product": item.get("name"),
+            "quantity": item.get("qty"),
+            "unit_price": item.get("rate"),
+            "tax": item.get("tax", tax_label),
+        }
+        for item in raw_items
+    ]
+    expected_untaxed = round(sum(float(l["quantity"]) * float(l["unit_price"]) for l in lines), 2)
+    expected_tax = round(expected_untaxed * (tax_rate / 100.0), 2)
+    expected_total = round(float(invoice.get("total", expected_untaxed + expected_tax)), 2)
+    return lines, expected_untaxed, expected_tax, expected_total
+
+
 def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = False) -> dict:
     """Run the Playwright workflow to fill, verify, and optionally confirm an Odoo invoice."""
     load_env_file()
@@ -547,13 +591,13 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
     odoo_user = os.environ["ODOO_USER"].strip()
     odoo_password = os.environ["ODOO_PASSWORD"].strip()
 
-    lines = invoice.get("lines") or []
-    if not inv_ref or not invoice.get("customer") or not lines:
-        return _result("error", inv_ref, None, "INVALID_INPUT", "JSON must include invoice_number, customer, and lines.")
+    try:
+        lines, expected_untaxed, expected_tax, expected_total = _normalize_invoice_payload(invoice)
+    except (TypeError, ValueError, KeyError) as exc:
+        return _result("error", inv_ref, None, "INVALID_INPUT", f"Invalid line items in JSON: {exc}")
 
-    expected_untaxed = round(float(invoice.get("untaxed_total", sum(float(l["quantity"]) * float(l["unit_price"]) for l in lines))), 2)
-    expected_tax = round(float(invoice.get("tax_total", 0.0)), 2)
-    expected_total = round(float(invoice.get("total", expected_untaxed + expected_tax)), 2)
+    if not inv_ref or not invoice.get("customer") or not lines:
+        return _result("error", inv_ref, None, "INVALID_INPUT", "JSON must include invoice_number, customer, and lines/items.")
 
     try:
         from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -569,8 +613,12 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
 
     current_step = "launch"
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=not headed, slow_mo=250 if headed else 0)
-        page = browser.new_page()
+        browser = _launch_browser(p, headed=headed)
+        context_kwargs = (
+            {"storage_state": str(STORAGE_STATE_PATH)} if STORAGE_STATE_PATH.is_file() else {}
+        )
+        context = browser.new_context(**context_kwargs)
+        page = context.new_page()
         page.set_default_timeout(STEP_TIMEOUT_MS)
         try:
             # Step 1: Log in (30s timeout for login only)
@@ -630,6 +678,8 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
                         f"Timed out waiting for redirect off /web/login or user systray within {LOGIN_TIMEOUT_MS}ms"
                     )
                 page.wait_for_timeout(250)
+            STORAGE_STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            context.storage_state(path=str(STORAGE_STATE_PATH))
             _save_screenshot(page, inv_ref, "01_logged_in")
 
             # Step 2: Go to /odoo/customer-invoices, wait for the list, click New, wait for Customer
@@ -655,12 +705,45 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
                 return _result("error", None, None, "NAVIGATE_FAILED", f"Failed opening New invoice form ({details}{note})")
             _save_screenshot(page, inv_ref, "02_new_invoice_form")
 
-            # Step 3: Fill Customer and Customer Reference
+            # Step 3: Fill Customer and fail-closed Customer Reference on Other Info tab
             current_step = "fill_header"
             _select_autocomplete(page, _resolve_locator(page, SELECTORS["customer_input"]).first, str(invoice["customer"]))
-            ref_loc = _resolve_locator(page, SELECTORS["reference_input"]).first
-            if ref_loc.count() > 0:
+
+            current_step = "fill_reference"
+            try:
+                other_tab = _resolve_locator(page, SELECTORS["tab_other_info"]).first
+                other_tab.wait_for(state="visible", timeout=STEP_TIMEOUT_MS)
+                other_tab.click(timeout=STEP_TIMEOUT_MS)
+
+                ref_loc = _resolve_locator(page, SELECTORS["reference_input"]).first
+                ref_loc.wait_for(state="visible", timeout=STEP_TIMEOUT_MS)
                 ref_loc.fill(inv_ref, timeout=STEP_TIMEOUT_MS)
+                page.keyboard.press("Tab")
+                page.wait_for_timeout(200)
+
+                actual_ref = ref_loc.input_value(timeout=STEP_TIMEOUT_MS).strip()
+                if actual_ref != inv_ref:
+                    _save_named_screenshot(page, "reference_not_set_failed.png")
+                    return _result(
+                        "error",
+                        None,
+                        None,
+                        "REFERENCE_NOT_SET",
+                        f"Customer Reference read-back mismatch: got {actual_ref!r}, expected {inv_ref!r}.",
+                    )
+
+                lines_tab = _resolve_locator(page, SELECTORS["tab_invoice_lines"]).first
+                lines_tab.wait_for(state="visible", timeout=STEP_TIMEOUT_MS)
+                lines_tab.click(timeout=STEP_TIMEOUT_MS)
+            except Exception as exc:
+                _save_named_screenshot(page, "reference_not_set_failed.png")
+                return _result(
+                    "error",
+                    None,
+                    None,
+                    "REFERENCE_NOT_SET",
+                    f"Failed setting/verifying Customer Reference on 'Other Info' tab: {exc}",
+                )
 
             # Step 4: Fill lines using existing blank row for line 1 and 'Add a line' for lines 2+
             current_step = "fill_lines"
@@ -802,6 +885,10 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
         except Exception as exc:
             return _handle_step_failure(page, inv_ref, current_step, "RPA_ERROR", "Failed", exc)
         finally:
+            try:
+                context.close()
+            except Exception:
+                pass
             try:
                 browser.close()
             except Exception:
