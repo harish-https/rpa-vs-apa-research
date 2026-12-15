@@ -1,9 +1,11 @@
 """Prototype APA (AI-agent) invoice poster with a 15-step cap and spend logging."""
 
+import hashlib
 import json
 import math
 import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -23,6 +25,7 @@ CALL_TIMEOUT_SECONDS = 20
 MAIN_MODEL_ATTEMPTS = 2
 BACKUP_MODEL_ATTEMPTS = 1
 ALLOWED_ACTIONS = {"check_invoice_fields", "stop"}
+AGENT_STORE_PATH = ROOT_DIR / "data" / "posted_invoices_agent.json"
 
 SYSTEM_INSTRUCTION = (
     "You are an invoice validation assistant. "
@@ -52,6 +55,53 @@ def _add_error(errors: list[str], code: str) -> None:
     """Append an error code once while preserving order."""
     if code not in errors:
         errors.append(code)
+
+
+def compute_idempotency_key(invoice: dict, total: float) -> str:
+    """Return SHA-256 hex digest of customer + invoice_number + date + formatted total."""
+    customer = str(invoice.get("customer") or "").strip()
+    inv_no = str(invoice.get("invoice_number") or "").strip()
+    inv_date = str(invoice.get("date") or "").strip()
+    raw = f"{customer}|{inv_no}|{inv_date}|{float(total):.2f}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def load_agent_store(store_path: Path = AGENT_STORE_PATH) -> dict:
+    """Load the local agent idempotency store JSON mapping key -> state metadata."""
+    if not store_path.is_file():
+        return {}
+    text = store_path.read_text(encoding="utf-8").strip()
+    return json.loads(text) if text else {}
+
+
+def save_agent_store(store: dict, store_path: Path = AGENT_STORE_PATH) -> None:
+    """Persist the local agent idempotency store JSON cleanly to disk."""
+    store_path.parent.mkdir(parents=True, exist_ok=True)
+    store_path.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
+
+
+def _check_and_mark_pending(
+    invoice: dict,
+    total: float,
+    store_path: Path = AGENT_STORE_PATH,
+) -> tuple[bool, str, dict | None]:
+    """Check local duplicate store; if new, record key with state 'pending'."""
+    idem_key = compute_idempotency_key(invoice, total)
+    store = load_agent_store(store_path)
+    existing = store.get(idem_key)
+    if existing is not None:
+        return True, idem_key, existing
+
+    store[idem_key] = {
+        "state": "pending",
+        "invoice_number": str(invoice.get("invoice_number") or "").strip(),
+        "customer": str(invoice.get("customer") or "").strip(),
+        "date": str(invoice.get("date") or "").strip(),
+        "total": round(float(total), 2),
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    save_agent_store(store, store_path)
+    return False, idem_key, None
 
 
 def _format_conversation(messages: list[dict]) -> str:
@@ -254,6 +304,7 @@ def post_invoice(invoice: dict) -> dict:
 
     total_tokens = 0
     total_cost = 0.0
+    duplicate_checked = False
     for step in range(1, MAX_STEPS + 1):
         try:
             step_res = call_llm_step(messages, client)
@@ -313,12 +364,32 @@ def post_invoice(invoice: dict) -> dict:
                     "tokens": total_tokens,
                     "cost_usd": total_cost,
                 }
+            if not duplicate_checked:
+                dup_total = (
+                    float(invoice["total"])
+                    if "total" in invoice and invoice["total"] is not None
+                    else field_report["computed_subtotal"]
+                )
+                is_dup, idem_key, existing_entry = _check_and_mark_pending(invoice, dup_total)
+                duplicate_checked = True
+                if is_dup:
+                    return {
+                        "status": "duplicate_blocked",
+                        "external_id": inv_no or None,
+                        "model": step_res["model"],
+                        "idempotency_key": idem_key,
+                        "existing_state": (existing_entry or {}).get("state"),
+                        "steps": step,
+                        "tokens": total_tokens,
+                        "cost_usd": total_cost,
+                    }
             messages.append(
                 {
                     "role": "user",
                     "content": (
                         "Tool result for check_invoice_fields:\n"
                         f"{json.dumps(field_report)}\n"
+                        "Duplicate check passed (recorded locally as pending).\n"
                         'Now reply with {"action": "stop", "reason": "..."}.'
                     ),
                 }
@@ -338,6 +409,26 @@ def post_invoice(invoice: dict) -> dict:
                     "tokens": total_tokens,
                     "cost_usd": total_cost,
                 }
+            if not duplicate_checked:
+                dup_total = (
+                    float(invoice["total"])
+                    if "total" in invoice and invoice["total"] is not None
+                    else field_report["computed_subtotal"]
+                )
+                is_dup, idem_key, existing_entry = _check_and_mark_pending(invoice, dup_total)
+                duplicate_checked = True
+                if is_dup:
+                    return {
+                        "status": "duplicate_blocked",
+                        "external_id": inv_no or None,
+                        "model": step_res["model"],
+                        "idempotency_key": idem_key,
+                        "existing_state": (existing_entry or {}).get("state"),
+                        "model_reason": reason,
+                        "steps": step,
+                        "tokens": total_tokens,
+                        "cost_usd": total_cost,
+                    }
             return {
                 "status": "stopped",
                 "external_id": inv_no or None,
