@@ -16,6 +16,12 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from agent.odoo_readonly import (
+    OdooReadError,
+    customer_exists,
+    find_invoices,
+    products_exist,
+)
 from log_spend import BudgetExceededError, append_spend, check_budget
 
 MODEL = "gemini-3.5-flash-lite"
@@ -24,17 +30,27 @@ MAX_STEPS = 15
 CALL_TIMEOUT_SECONDS = 20
 MAIN_MODEL_ATTEMPTS = 2
 BACKUP_MODEL_ATTEMPTS = 1
-ALLOWED_ACTIONS = {"check_invoice_fields", "stop"}
+ALLOWED_ACTIONS = {
+    "check_invoice_fields",
+    "check_customer",
+    "check_items",
+    "find_existing_invoice",
+    "stop",
+}
 AGENT_STORE_PATH = ROOT_DIR / "data" / "posted_invoices_agent.json"
 
 SYSTEM_INSTRUCTION = (
     "You are an invoice validation assistant. "
     "Reply with a single raw JSON object ONLY (no markdown, no code fences, no extra text) "
     'matching exactly: {"action": "...", "reason": "..."}. '
-    'The "action" field MUST be either "check_invoice_fields" or "stop". '
-    'First choose "check_invoice_fields" to inspect the invoice fields locally. '
-    "Once the fields have been checked and look valid (or if something is invalid), "
-    'choose "stop" with a clear short reason.'
+    'The "action" field MUST be one of: '
+    '"check_invoice_fields", "check_customer", "check_items", "find_existing_invoice", "stop". '
+    "Follow this exact order: "
+    "(1) check_invoice_fields, "
+    "(2) check_customer, "
+    "(3) check_items, "
+    "(4) find_existing_invoice, "
+    "(5) stop once all checks pass (or stop immediately if any check fails)."
 )
 
 
@@ -80,18 +96,26 @@ def save_agent_store(store: dict, store_path: Path = AGENT_STORE_PATH) -> None:
     store_path.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
 
 
-def _check_and_mark_pending(
+def _check_local_duplicate(
     invoice: dict,
     total: float,
     store_path: Path = AGENT_STORE_PATH,
 ) -> tuple[bool, str, dict | None]:
-    """Check local duplicate store; if new, record key with state 'pending'."""
+    """Read-only check against local idempotency store; never writes a key here."""
     idem_key = compute_idempotency_key(invoice, total)
     store = load_agent_store(store_path)
     existing = store.get(idem_key)
-    if existing is not None:
-        return True, idem_key, existing
+    return (existing is not None), idem_key, existing
 
+
+def mark_pending_key(
+    invoice: dict,
+    total: float,
+    store_path: Path = AGENT_STORE_PATH,
+) -> str:
+    """Persist a 'pending' idempotency key immediately before a future live post."""
+    idem_key = compute_idempotency_key(invoice, total)
+    store = load_agent_store(store_path)
     store[idem_key] = {
         "state": "pending",
         "invoice_number": str(invoice.get("invoice_number") or "").strip(),
@@ -101,7 +125,7 @@ def _check_and_mark_pending(
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     save_agent_store(store, store_path)
-    return False, idem_key, None
+    return idem_key
 
 
 def _format_conversation(messages: list[dict]) -> str:
@@ -259,6 +283,215 @@ def call_llm_step(messages: list[dict], client: genai.Client) -> dict:
     raise LLMUnavailableError("All model attempts failed: " + " | ".join(failures))
 
 
+def _expected_odoo_total(invoice: dict, subtotal: float) -> float:
+    """Compute expected Odoo grand total (subtotal + GST tax_rate)."""
+    tax_rate = float(invoice.get("tax_rate") or 0.0)
+    return round(subtotal * (1.0 + tax_rate / 100.0), 2)
+
+
+def _run_local_and_dup_stage(
+    invoice: dict,
+    inv_no: str,
+    model_name: str,
+    step: int,
+    total_tokens: int,
+    total_cost: float,
+    state: dict,
+) -> dict | None:
+    """Run local field checks, then local duplicate check; return stop dict on failure."""
+    if not state["local_checked"]:
+        field_report = check_invoice_fields(invoice)
+        state["field_report"] = field_report
+        state["local_checked"] = True
+        if not field_report["valid"]:
+            return {
+                "status": "rejected",
+                "external_id": inv_no or None,
+                "model": model_name,
+                "error_codes": field_report["error_codes"],
+                "item_issues": field_report["item_issues"],
+                "steps": step,
+                "tokens": total_tokens,
+                "cost_usd": total_cost,
+            }
+
+    if not state["duplicate_checked"]:
+        field_report = state["field_report"]
+        dup_total = (
+            float(invoice["total"])
+            if "total" in invoice and invoice["total"] is not None
+            else field_report["computed_subtotal"]
+        )
+        is_dup, idem_key, existing_entry = _check_local_duplicate(invoice, dup_total)
+        state["duplicate_checked"] = True
+        if is_dup:
+            return {
+                "status": "duplicate_blocked",
+                "source": "local",
+                "external_id": inv_no or None,
+                "model": model_name,
+                "idempotency_key": idem_key,
+                "existing_state": (existing_entry or {}).get("state"),
+                "steps": step,
+                "tokens": total_tokens,
+                "cost_usd": total_cost,
+            }
+    return None
+
+
+def _run_odoo_customer_stage(
+    invoice: dict,
+    inv_no: str,
+    model_name: str,
+    step: int,
+    total_tokens: int,
+    total_cost: float,
+    state: dict,
+) -> tuple[dict | None, dict]:
+    """Run read-only Odoo customer check; return (stop_dict_or_None, small_json_payload)."""
+    customer = str(invoice.get("customer") or "").strip()
+    if state["customer_checked"]:
+        return None, {"customer": customer, "exists": True}
+    try:
+        exists = customer_exists(customer)
+    except OdooReadError as exc:
+        return (
+            {
+                "status": "unknown",
+                "external_id": inv_no or None,
+                "model": model_name,
+                "error_code": exc.error_code,
+                "error_message": str(exc),
+                "steps": step,
+                "tokens": total_tokens,
+                "cost_usd": total_cost,
+            },
+            {},
+        )
+    payload = {"customer": customer, "exists": exists}
+    if not exists:
+        return (
+            {
+                "status": "rejected",
+                "external_id": inv_no or None,
+                "model": model_name,
+                "error_code": "UNKNOWN_CUSTOMER",
+                "error_message": f"Customer '{customer}' not found in Odoo.",
+                "odoo_result": payload,
+                "steps": step,
+                "tokens": total_tokens,
+                "cost_usd": total_cost,
+            },
+            payload,
+        )
+    state["customer_checked"] = True
+    return None, payload
+
+
+def _run_odoo_items_stage(
+    invoice: dict,
+    inv_no: str,
+    model_name: str,
+    step: int,
+    total_tokens: int,
+    total_cost: float,
+    state: dict,
+) -> tuple[dict | None, dict]:
+    """Run read-only Odoo products check; return (stop_dict_or_None, small_json_payload)."""
+    item_names = [str(it.get("name") or "").strip() for it in invoice.get("items", [])]
+    if state["items_checked"]:
+        return None, {"items": {n: True for n in item_names}, "missing_items": []}
+    try:
+        item_map = products_exist(item_names)
+    except OdooReadError as exc:
+        return (
+            {
+                "status": "unknown",
+                "external_id": inv_no or None,
+                "model": model_name,
+                "error_code": exc.error_code,
+                "error_message": str(exc),
+                "steps": step,
+                "tokens": total_tokens,
+                "cost_usd": total_cost,
+            },
+            {},
+        )
+    missing = [name for name, found in item_map.items() if not found]
+    payload = {"items": item_map, "missing_items": missing}
+    if missing:
+        return (
+            {
+                "status": "rejected",
+                "external_id": inv_no or None,
+                "model": model_name,
+                "error_code": "MISSING_ITEM",
+                "error_message": f"Items not found in Odoo: {', '.join(missing)}.",
+                "odoo_result": payload,
+                "steps": step,
+                "tokens": total_tokens,
+                "cost_usd": total_cost,
+            },
+            payload,
+        )
+    state["items_checked"] = True
+    return None, payload
+
+
+def _run_odoo_invoice_stage(
+    invoice: dict,
+    inv_no: str,
+    model_name: str,
+    step: int,
+    total_tokens: int,
+    total_cost: float,
+    state: dict,
+) -> tuple[dict | None, dict]:
+    """Run read-only Odoo invoice lookup; return (stop_dict_or_None, small_json_payload)."""
+    customer = str(invoice.get("customer") or "").strip()
+    expected_total = _expected_odoo_total(invoice, state["field_report"]["computed_subtotal"])
+    if state["odoo_dup_checked"]:
+        return None, {"customer": customer, "total": expected_total, "existing_invoices": []}
+    try:
+        matches = find_invoices(customer, expected_total)
+    except OdooReadError as exc:
+        return (
+            {
+                "status": "unknown",
+                "external_id": inv_no or None,
+                "model": model_name,
+                "error_code": exc.error_code,
+                "error_message": str(exc),
+                "steps": step,
+                "tokens": total_tokens,
+                "cost_usd": total_cost,
+            },
+            {},
+        )
+    payload = {"customer": customer, "total": expected_total, "existing_invoices": matches}
+    state["odoo_dup_checked"] = True
+    if matches:
+        return (
+            {
+                "status": "possible_duplicate",
+                "source": "odoo",
+                "external_id": inv_no or None,
+                "model": model_name,
+                "requires_human_approval": True,
+                "message": (
+                    "Matching invoice(s) already exist in Odoo for this customer and total; "
+                    "a human must approve before posting."
+                ),
+                "existing_invoices": matches,
+                "steps": step,
+                "tokens": total_tokens,
+                "cost_usd": total_cost,
+            },
+            payload,
+        )
+    return None, payload
+
+
 def post_invoice(invoice: dict) -> dict:
     """Run the bounded 15-step agent loop for one invoice and log token/USD spend."""
     load_dotenv(ROOT_DIR / ".env")
@@ -296,7 +529,8 @@ def post_invoice(invoice: dict) -> dict:
         {
             "role": "user",
             "content": (
-                "Inspect this invoice and decide the next action.\n"
+                "Inspect this invoice and run the validation actions in order "
+                "(check_invoice_fields -> check_customer -> check_items -> find_existing_invoice -> stop).\n"
                 f"Invoice JSON:\n{json.dumps(invoice)}"
             ),
         }
@@ -304,7 +538,14 @@ def post_invoice(invoice: dict) -> dict:
 
     total_tokens = 0
     total_cost = 0.0
-    duplicate_checked = False
+    state = {
+        "local_checked": False,
+        "duplicate_checked": False,
+        "customer_checked": False,
+        "items_checked": False,
+        "odoo_dup_checked": False,
+        "field_report": None,
+    }
     for step in range(1, MAX_STEPS + 1):
         try:
             step_res = call_llm_step(messages, client)
@@ -349,90 +590,113 @@ def post_invoice(invoice: dict) -> dict:
 
         action = parsed["action"]
         reason = parsed["reason"]
+        model_name = step_res["model"]
         messages.append({"role": "assistant", "content": json.dumps(parsed)})
 
+        # Order: 1. local checks -> 2. local duplicate check -> 3. Odoo checks
+        stop_res = _run_local_and_dup_stage(
+            invoice, inv_no, model_name, step, total_tokens, total_cost, state
+        )
+        if stop_res is not None:
+            return stop_res
+
         if action == "check_invoice_fields":
-            field_report = check_invoice_fields(invoice)
-            if not field_report["valid"]:
-                return {
-                    "status": "rejected",
-                    "external_id": inv_no or None,
-                    "model": step_res["model"],
-                    "error_codes": field_report["error_codes"],
-                    "item_issues": field_report["item_issues"],
-                    "steps": step,
-                    "tokens": total_tokens,
-                    "cost_usd": total_cost,
-                }
-            if not duplicate_checked:
-                dup_total = (
-                    float(invoice["total"])
-                    if "total" in invoice and invoice["total"] is not None
-                    else field_report["computed_subtotal"]
-                )
-                is_dup, idem_key, existing_entry = _check_and_mark_pending(invoice, dup_total)
-                duplicate_checked = True
-                if is_dup:
-                    return {
-                        "status": "duplicate_blocked",
-                        "external_id": inv_no or None,
-                        "model": step_res["model"],
-                        "idempotency_key": idem_key,
-                        "existing_state": (existing_entry or {}).get("state"),
-                        "steps": step,
-                        "tokens": total_tokens,
-                        "cost_usd": total_cost,
-                    }
             messages.append(
                 {
                     "role": "user",
                     "content": (
-                        "Tool result for check_invoice_fields:\n"
-                        f"{json.dumps(field_report)}\n"
-                        "Duplicate check passed (recorded locally as pending).\n"
-                        'Now reply with {"action": "stop", "reason": "..."}.'
+                        "Tool result (JSON):\n"
+                        f"{json.dumps({'check_invoice_fields': state['field_report'], 'local_duplicate': 'clear'})}\n"
+                        'Next, call "check_customer".'
                     ),
                 }
             )
-        elif action == "stop":
-            # Deterministic code is always final judge; never let model override failed checks.
-            field_report = check_invoice_fields(invoice)
-            if not field_report["valid"]:
-                return {
-                    "status": "rejected",
-                    "external_id": inv_no or None,
-                    "model": step_res["model"],
-                    "error_codes": field_report["error_codes"],
-                    "item_issues": field_report["item_issues"],
-                    "model_reason": reason,
-                    "steps": step,
-                    "tokens": total_tokens,
-                    "cost_usd": total_cost,
+            continue
+
+        if action == "check_customer":
+            stop_res, payload = _run_odoo_customer_stage(
+                invoice, inv_no, model_name, step, total_tokens, total_cost, state
+            )
+            if stop_res is not None:
+                return stop_res
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Tool result (JSON):\n"
+                        f"{json.dumps({'check_customer': payload})}\n"
+                        'Next, call "check_items".'
+                    ),
                 }
-            if not duplicate_checked:
-                dup_total = (
-                    float(invoice["total"])
-                    if "total" in invoice and invoice["total"] is not None
-                    else field_report["computed_subtotal"]
+            )
+            continue
+
+        if action == "check_items":
+            stop_res, _ = _run_odoo_customer_stage(
+                invoice, inv_no, model_name, step, total_tokens, total_cost, state
+            )
+            if stop_res is not None:
+                return stop_res
+            stop_res, payload = _run_odoo_items_stage(
+                invoice, inv_no, model_name, step, total_tokens, total_cost, state
+            )
+            if stop_res is not None:
+                return stop_res
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Tool result (JSON):\n"
+                        f"{json.dumps({'check_items': payload})}\n"
+                        'Next, call "find_existing_invoice".'
+                    ),
+                }
+            )
+            continue
+
+        if action == "find_existing_invoice":
+            stop_res, _ = _run_odoo_customer_stage(
+                invoice, inv_no, model_name, step, total_tokens, total_cost, state
+            )
+            if stop_res is not None:
+                return stop_res
+            stop_res, _ = _run_odoo_items_stage(
+                invoice, inv_no, model_name, step, total_tokens, total_cost, state
+            )
+            if stop_res is not None:
+                return stop_res
+            stop_res, payload = _run_odoo_invoice_stage(
+                invoice, inv_no, model_name, step, total_tokens, total_cost, state
+            )
+            if stop_res is not None:
+                return stop_res
+            messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Tool result (JSON):\n"
+                        f"{json.dumps({'find_existing_invoice': payload})}\n"
+                        'All checks passed. Now reply with {"action": "stop", "reason": "..."}.'
+                    ),
+                }
+            )
+            continue
+
+        if action == "stop":
+            for stage_fn in (
+                _run_odoo_customer_stage,
+                _run_odoo_items_stage,
+                _run_odoo_invoice_stage,
+            ):
+                stop_res, _ = stage_fn(
+                    invoice, inv_no, model_name, step, total_tokens, total_cost, state
                 )
-                is_dup, idem_key, existing_entry = _check_and_mark_pending(invoice, dup_total)
-                duplicate_checked = True
-                if is_dup:
-                    return {
-                        "status": "duplicate_blocked",
-                        "external_id": inv_no or None,
-                        "model": step_res["model"],
-                        "idempotency_key": idem_key,
-                        "existing_state": (existing_entry or {}).get("state"),
-                        "model_reason": reason,
-                        "steps": step,
-                        "tokens": total_tokens,
-                        "cost_usd": total_cost,
-                    }
+                if stop_res is not None:
+                    return stop_res
             return {
                 "status": "stopped",
                 "external_id": inv_no or None,
-                "model": step_res["model"],
+                "model": model_name,
                 "reason": reason,
                 "steps": step,
                 "tokens": total_tokens,

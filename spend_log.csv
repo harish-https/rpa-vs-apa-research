@@ -16,3 +16,16 @@ date,what_ran,tokens,cost_usd,equivalent_cost_usd,running_total
 2026-12-15T07:29:02Z,agent_invoice:INV-002:step_2:gemini-3.5-flash-lite,391,0.000000,0.000163,0.000000
 2026-12-15T07:29:19Z,agent_invoice:INV-002:step_1:gemini-3.5-flash-lite,284,0.000000,0.000140,0.000000
 2026-12-15T07:29:32Z,agent_invoice:INV-BAD-02:step_1:gemini-3.5-flash-lite,291,0.000000,0.000155,0.000000
+2026-12-15T07:57:27Z,agent_invoice:INV-002:step_1:gemini-3.5-flash-lite,338,0.000000,0.000156,0.000000
+2026-12-15T07:57:35Z,agent_invoice:INV-002:step_1:gemini-3.5-flash-lite,337,0.000000,0.000156,0.000000
+2026-12-15T07:57:38Z,agent_invoice:INV-002:step_2:gemini-3.5-flash-lite,442,0.000000,0.000183,0.000000
+2026-12-15T08:49:37Z,agent_invoice:INV-002:step_1:gemini-3.5-flash-lite,362,0.000000,0.000216,0.000000
+2026-12-15T08:49:42Z,agent_invoice:INV-002:step_2:gemini-3.5-flash-lite,467,0.000000,0.000195,0.000000
+2026-12-15T08:49:57Z,agent_invoice:INV-002:step_3:gemini-3.5-flash-lite,542,0.000000,0.000229,0.000000
+2026-12-15T08:50:16Z,agent_invoice:INV-002:step_4:gemini-3.5-flash-lite,638,0.000000,0.000266,0.000000
+2026-12-15T08:50:42Z,agent_invoice:INV-002:step_1:gemini-3.5-flash-lite,350,0.000000,0.000189,0.000000
+2026-12-15T08:50:46Z,agent_invoice:INV-002:step_2:gemini-3.5-flash-lite,459,0.000000,0.000201,0.000000
+2026-12-15T08:51:16Z,agent_invoice:INV-002:step_1:gemini-3.5-flash-lite,357,0.000000,0.000206,0.000000
+2026-12-15T08:51:20Z,agent_invoice:INV-002:step_2:gemini-3.5-flash-lite,463,0.000000,0.000196,0.000000
+2026-12-15T08:51:50Z,agent_invoice:INV-002:step_1:gemini-3.5-flash-lite,337,0.000000,0.000156,0.000000
+2026-12-15T08:51:55Z,agent_invoice:INV-002:step_2:gemini-3.5-flash-lite,442,0.000000,0.000188,0.000000

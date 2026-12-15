@@ -1,10 +1,1 @@
-{
-  "69b49ed52ebb2773439298c75d7ebdca0e19c5ceca4103ab1f71b696a01217ed": {
-    "state": "pending",
-    "invoice_number": "INV-002",
-    "customer": "Test Customer One",
-    "date": "20260401",
-    "total": 600.0,
-    "timestamp": "2026-12-15T07:28:54Z"
-  }
-}
+{}
