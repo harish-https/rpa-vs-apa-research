@@ -1,0 +1,11 @@
+file,invoice_number,approach,seconds,tokens,final_status,odoo_invoice_number,expected_total,readback_total,total_matches,error_code
+BM-001.json,BM-001,agent,98.81,2515,posted,INV/26-27/0005,118.0,118.0,True,
+BM-002.json,BM-002,agent,23.14,0,unknown,,177.0,,False,ODOO_LOGIN_FAILED
+BM-003.json,BM-003,agent,133.85,2478,posted,INV/26-27/0006,295.0,295.0,True,
+BM-004.json,BM-004,agent,126.58,2732,posted,INV/26-27/0007,354.0,354.0,True,
+BM-005.json,BM-005,agent,109.05,2718,posted,INV/26-27/0008,413.0,413.0,True,
+BM-006.json,BM-006,rpa,41.91,,success,INV/26-27/0009,472.0,472.0,True,
+BM-007.json,BM-007,rpa,40.82,,success,INV/26-27/0010,531.0,531.0,True,
+BM-008.json,BM-008,rpa,35.04,,success,INV/26-27/0011,590.0,590.0,True,
+BM-009.json,BM-009,rpa,41.97,,success,INV/26-27/0012,649.0,649.0,True,
+BM-010.json,BM-010,rpa,42.07,,success,INV/26-27/0013,767.0,767.0,True,

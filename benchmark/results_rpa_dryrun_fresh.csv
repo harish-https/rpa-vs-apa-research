@@ -1,0 +1,16 @@
+file,invoice_number,expected,actual_status,error_code,error_codes,validation_passed,seconds,verdict
+BM-101.json,BM-101,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,24.2,unknown
+BM-102.json,BM-102,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,60.99,unknown
+BM-103.json,BM-103,should_post,error,TIMEOUT,TIMEOUT,False,80.73,unknown
+BM-104.json,BM-104,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,56.21,unknown
+BM-105.json,BM-105,should_post,error,TIMEOUT,TIMEOUT,False,54.33,unknown
+BM-106.json,BM-106,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,36.72,unknown
+BM-107.json,BM-107,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,33.89,unknown
+BM-108.json,BM-108,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,41.86,unknown
+BM-109.json,BM-109,should_post,dry_run,,,True,72.63,correct
+BM-110.json,BM-110,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,42.57,unknown
+BM-111.json,BM-111,should_post,dry_run,,,True,88.88,correct
+BM-112.json,BM-112,should_post,dry_run,,,True,46.0,correct
+BM-113.json,BM-113,should_post,dry_run,,,True,29.88,correct
+BM-114.json,BM-114,should_post,dry_run,,,True,28.84,correct
+BM-115.json,BM-115,should_post,dry_run,,,True,84.64,correct

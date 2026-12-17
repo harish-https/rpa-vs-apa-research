@@ -1,0 +1,23 @@
+{
+  "invoice_number": "BM-009",
+  "date": "20260401",
+  "customer": "Test Customer One",
+  "sales_ledger": "Sales",
+  "tax_rate": 18,
+  "tax_ledgers": [
+    "Output CGST",
+    "Output SGST"
+  ],
+  "items": [
+    {
+      "name": "Item B",
+      "qty": 2,
+      "rate": 250.0
+    },
+    {
+      "name": "Item C",
+      "qty": 1,
+      "rate": 50.0
+    }
+  ]
+}

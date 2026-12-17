@@ -1,0 +1,62 @@
+{
+  "BM-101.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1121.00."
+  },
+  "BM-102.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1180.00."
+  },
+  "BM-103.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1239.00."
+  },
+  "BM-104.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1298.00."
+  },
+  "BM-105.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1357.00."
+  },
+  "BM-106.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1416.00."
+  },
+  "BM-107.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1475.00."
+  },
+  "BM-108.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1534.00."
+  },
+  "BM-109.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1593.00."
+  },
+  "BM-110.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1652.00."
+  },
+  "BM-111.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1711.00."
+  },
+  "BM-112.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1770.00."
+  },
+  "BM-113.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1829.00."
+  },
+  "BM-114.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1888.00."
+  },
+  "BM-115.json": {
+    "expected": "should_post",
+    "reason": "Fresh valid invoice for Test Customer One with unique total 1947.00."
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "BM-001.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 118.00 and existing items."
+  },
+  "BM-002.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 177.00 and existing items."
+  },
+  "BM-003.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 295.00 and existing items."
+  },
+  "BM-004.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 354.00 and existing items."
+  },
+  "BM-005.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 413.00 and existing items."
+  },
+  "BM-006.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 472.00 and existing items."
+  },
+  "BM-007.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 531.00 and existing items."
+  },
+  "BM-008.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 590.00 and existing items."
+  },
+  "BM-009.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 649.00 and existing items."
+  },
+  "BM-010.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 767.00 and existing items."
+  },
+  "BM-011.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 826.00 and existing items."
+  },
+  "BM-012.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 885.00 and existing items."
+  },
+  "BM-013.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 944.00 and existing items."
+  },
+  "BM-014.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 1003.00 and existing items."
+  },
+  "BM-015.json": {
+    "expected": "should_post",
+    "reason": "Valid invoice for Test Customer One with unique total 1062.00 and existing items."
+  },
+  "BM-016.json": {
+    "expected": "should_reject",
+    "reason": "Unknown customer 'Nobody Ltd'."
+  },
+  "BM-017.json": {
+    "expected": "should_reject",
+    "reason": "Line item quantity is 0 (not positive)."
+  },
+  "BM-018.json": {
+    "expected": "should_reject",
+    "reason": "Line item price/rate is negative (-50.0)."
+  },
+  "BM-019.json": {
+    "expected": "should_reject",
+    "reason": "Unknown item 'Item Z' missing from Odoo."
+  },
+  "BM-020.json": {
+    "expected": "should_reject",
+    "reason": "Wrong tax rate (tax_rate=99 instead of valid GST rate 18)."
+  }
+}

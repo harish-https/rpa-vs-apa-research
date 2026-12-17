@@ -10,6 +10,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 LOGS_DIR = ROOT_DIR / "logs"
 SCREENSHOT_DIR = LOGS_DIR / "screenshots"
 STORAGE_STATE_PATH = ROOT_DIR / "rpa" / "odoo_storage_state.json"
@@ -150,6 +152,7 @@ def _result(
     error_code: str | None = None,
     error_message: str | None = None,
     used_force: bool = False,
+    error_codes: list[str] | None = None,
 ) -> dict:
     """Build the standardized JSON output dictionary."""
     out = {
@@ -159,6 +162,8 @@ def _result(
         "error_code": error_code,
         "error_message": error_message,
     }
+    if error_codes is not None:
+        out["error_codes"] = error_codes
     if used_force:
         out["used_force"] = True
     return out
@@ -305,45 +310,86 @@ def _pick_exact_autocomplete(page, product_name: str) -> None:
     option.click(timeout=STEP_TIMEOUT_MS)
 
 
-def _select_line_product(page, row, product_name: str) -> bool:
-    """Activate Description cell, type product name, pick exact option; returns True if force=True was used."""
+def _read_row_price_and_subtotal(row) -> tuple[float | None, float | None]:
+    """Read current unit price and amount subtotal from an invoice line row safely."""
+    price_val: float | None = None
+    subtotal_val: float | None = None
+    try:
+        price_input = _resolve_locator(row, SELECTORS["line_price_input"])
+        if price_input.count() > 0 and price_input.is_visible():
+            price_val = _parse_money(price_input.input_value(timeout=2000))
+        else:
+            price_cell = _resolve_locator(row, SELECTORS["line_price_cell"])
+            if price_cell.count() > 0:
+                price_val = _parse_money(price_cell.inner_text(timeout=2000))
+    except Exception:
+        price_val = None
+
+    try:
+        subtotal_cell = row.locator("td[name='price_subtotal']")
+        if subtotal_cell.count() > 0:
+            subtotal_val = _parse_money(subtotal_cell.inner_text(timeout=2000))
+    except Exception:
+        subtotal_val = None
+
+    return price_val, subtotal_val
+
+
+def _select_line_product(page, row, product_name: str) -> tuple[bool, bool, str]:
+    """Activate Description cell, pick product, wait for price/amount update and two matching 300ms-apart reads."""
     prod_cell = _resolve_locator(row, SELECTORS["line_product_cell"])
     textarea = _resolve_locator(row, SELECTORS["line_description_textarea"])
     prod_input = _resolve_locator(row, SELECTORS["line_product_input"])
 
-    # Attempt 1: click the cell (or textarea) without clicking the autocomplete input directly, then type.
-    try:
+    if not prod_input.is_visible():
         try:
             prod_cell.click(timeout=STEP_TIMEOUT_MS)
         except Exception:
             textarea.click(timeout=STEP_TIMEOUT_MS)
         prod_input.wait_for(state="visible", timeout=STEP_TIMEOUT_MS)
-        prod_input.focus(timeout=STEP_TIMEOUT_MS)
-        prod_input.press_sequentially(product_name, delay=30, timeout=STEP_TIMEOUT_MS)
-        _pick_exact_autocomplete(page, product_name)
-        return False
-    except Exception:
-        pass
 
-    # Attempt 2: focus the autocomplete input directly without clicking, clear, and type sequentially.
-    try:
-        prod_input.wait_for(state="attached", timeout=STEP_TIMEOUT_MS)
-        prod_input.focus(timeout=STEP_TIMEOUT_MS)
+    pre_price, pre_subtotal = _read_row_price_and_subtotal(row)
+
+    prod_input.focus(timeout=STEP_TIMEOUT_MS)
+    if prod_input.input_value(timeout=STEP_TIMEOUT_MS):
         page.keyboard.press("Control+A")
         page.keyboard.press("Backspace")
-        prod_input.press_sequentially(product_name, delay=30, timeout=STEP_TIMEOUT_MS)
-        _pick_exact_autocomplete(page, product_name)
-        return False
-    except Exception:
-        pass
-
-    # Attempt 3 (last resort): force=True click, then type sequentially; caller logs used_force=True.
-    prod_input.click(force=True, timeout=STEP_TIMEOUT_MS)
-    page.keyboard.press("Control+A")
-    page.keyboard.press("Backspace")
     prod_input.press_sequentially(product_name, delay=30, timeout=STEP_TIMEOUT_MS)
+
+    # Wait explicitly for the dropdown option matching product_name to become visible, then click it.
     _pick_exact_autocomplete(page, product_name)
-    return True
+
+    # Wait up to STEP_TIMEOUT_MS (20s) for Odoo onchange to update price/amount and stabilize product text.
+    deadline = time.monotonic() + (STEP_TIMEOUT_MS / 1000.0)
+    last_prod = ""
+    while time.monotonic() < deadline:
+        cur_price, cur_subtotal = _read_row_price_and_subtotal(row)
+        row_updated = (
+            (cur_price is not None and cur_price != pre_price)
+            or (cur_subtotal is not None and cur_subtotal != pre_subtotal)
+        )
+        if row_updated:
+            try:
+                val1 = _read_line_values(row)["description"].strip()
+            except Exception:
+                val1 = ""
+            if val1:
+                last_prod = val1
+                remaining_ms = int((deadline - time.monotonic()) * 1000)
+                if remaining_ms < 300:
+                    break
+                page.wait_for_timeout(300)
+                try:
+                    val2 = _read_line_values(row)["description"].strip()
+                except Exception:
+                    val2 = ""
+                cur_price2, cur_subtotal2 = _read_row_price_and_subtotal(row)
+                if val2:
+                    last_prod = val2
+                if val2 and val1 == val2 and (cur_price2, cur_subtotal2) == (cur_price, cur_subtotal):
+                    return False, True, val2
+        page.wait_for_timeout(200)
+    return False, False, last_prod
 
 
 def _read_line_values(row) -> dict:
@@ -540,21 +586,19 @@ def _launch_browser(playwright, headed: bool = False):
 
 
 def _normalize_invoice_payload(invoice: dict) -> tuple[list[dict], float, float, float]:
-    """Normalize either Odoo-style ('lines') or shared ('items') invoice JSON."""
+    """Normalize either Odoo-style ('lines') or shared ('items') invoice JSON with shared total math."""
+    from agent.odoo_readonly import compute_invoice_totals, format_odoo_tax_label
+
     raw_lines = invoice.get("lines")
     if raw_lines:
         lines = list(raw_lines)
-        expected_untaxed = round(
-            float(invoice.get("untaxed_total", sum(float(l["quantity"]) * float(l["unit_price"]) for l in lines))),
-            2,
-        )
-        expected_tax = round(float(invoice.get("tax_total", 0.0)), 2)
-        expected_total = round(float(invoice.get("total", expected_untaxed + expected_tax)), 2)
+        expected_untaxed, expected_tax, computed_total = compute_invoice_totals(invoice)
+        expected_total = round(float(invoice.get("total", computed_total)), 2)
         return lines, expected_untaxed, expected_tax, expected_total
 
     raw_items = invoice.get("items") or []
     tax_rate = float(invoice.get("tax_rate") or 0.0)
-    tax_label = f"GST {int(tax_rate) if tax_rate.is_integer() else tax_rate}% (test)" if tax_rate > 0 else ""
+    tax_label = format_odoo_tax_label(tax_rate)
     lines = [
         {
             "product": item.get("name"),
@@ -564,14 +608,105 @@ def _normalize_invoice_payload(invoice: dict) -> tuple[list[dict], float, float,
         }
         for item in raw_items
     ]
-    expected_untaxed = round(sum(float(l["quantity"]) * float(l["unit_price"]) for l in lines), 2)
-    expected_tax = round(expected_untaxed * (tax_rate / 100.0), 2)
-    expected_total = round(float(invoice.get("total", expected_untaxed + expected_tax)), 2)
+    expected_untaxed, expected_tax, computed_total = compute_invoice_totals(invoice)
+    expected_total = round(float(invoice.get("total", computed_total)), 2)
     return lines, expected_untaxed, expected_tax, expected_total
 
 
+def _run_pre_creation_checks(invoice: dict, inv_ref: str | None) -> dict | None:
+    """Run local field checks + read-only Odoo existence & duplicate checks before opening New."""
+    from agent.odoo_readonly import (
+        OdooReadError,
+        customer_exists,
+        find_invoices,
+        find_invoices_by_reference,
+        open_readonly_session,
+        products_exist,
+        tax_rate_configured,
+        validate_invoice_fields,
+    )
+
+    field_report = validate_invoice_fields(invoice)
+    if not field_report["valid"]:
+        codes = field_report["error_codes"]
+        return _result(
+            "rejected",
+            inv_ref,
+            None,
+            field_report["error_code"],
+            f"Local validation failed: {', '.join(codes)}.",
+            error_codes=codes,
+        )
+
+    customer = str(invoice.get("customer") or "").strip()
+    item_names = [str(it.get("name") or "").strip() for it in invoice.get("items", [])]
+    tax_rate = float(invoice.get("tax_rate") or 0.0)
+    expected_total = float(field_report["expected_total"])
+
+    try:
+        with open_readonly_session() as session:
+            if not customer_exists(customer, session=session):
+                return _result(
+                    "rejected",
+                    inv_ref,
+                    None,
+                    "UNKNOWN_CUSTOMER",
+                    f"Customer '{customer}' not found in Odoo.",
+                    error_codes=["UNKNOWN_CUSTOMER"],
+                )
+
+            item_map = products_exist(item_names, session=session)
+            missing = [name for name, found in item_map.items() if not found]
+            if missing:
+                return _result(
+                    "rejected",
+                    inv_ref,
+                    None,
+                    "MISSING_ITEM",
+                    f"Items not found in Odoo: {', '.join(missing)}.",
+                    error_codes=["MISSING_ITEM"],
+                )
+
+            tax_ok, tax_label = tax_rate_configured(tax_rate, session=session)
+            if not tax_ok:
+                return _result(
+                    "rejected",
+                    inv_ref,
+                    None,
+                    "INVALID_TAX_RATE",
+                    f"Tax '{tax_label}' for tax_rate={tax_rate} is not configured as a Sales tax in Odoo.",
+                    error_codes=["INVALID_TAX_RATE"],
+                )
+
+            dup_matches = find_invoices(customer, expected_total, session=session)
+            if dup_matches:
+                return _result(
+                    "rejected",
+                    inv_ref,
+                    None,
+                    "POSSIBLE_DUPLICATE",
+                    f"Matching invoice(s) already exist in Odoo for '{customer}' with total {expected_total:.2f}.",
+                    error_codes=["POSSIBLE_DUPLICATE"],
+                )
+
+            ref_matches = find_invoices_by_reference(inv_ref or "", session=session)
+            if ref_matches:
+                return _result(
+                    "rejected",
+                    inv_ref,
+                    None,
+                    "REFERENCE_EXISTS",
+                    f"Existing Odoo invoice/draft already has Customer Reference '{inv_ref}'.",
+                    error_codes=["REFERENCE_EXISTS"],
+                )
+    except OdooReadError as exc:
+        return _result("unknown", inv_ref, None, exc.error_code, str(exc))
+
+    return None
+
+
 def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = False) -> dict:
-    """Run the Playwright workflow to fill, verify, and optionally confirm an Odoo invoice."""
+    """Run pre-creation validation, then fill, verify, and optionally confirm an Odoo invoice."""
     load_env_file()
     missing_vars = [
         name for name in ("ODOO_URL", "ODOO_USER", "ODOO_PASSWORD") if not os.environ.get(name, "").strip()
@@ -587,17 +722,17 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
             f"Missing or empty credential variables: {', '.join(missing_vars)}.",
         )
 
-    odoo_url = os.environ["ODOO_URL"].strip()
-    odoo_user = os.environ["ODOO_USER"].strip()
-    odoo_password = os.environ["ODOO_PASSWORD"].strip()
+    precheck_failure = _run_pre_creation_checks(invoice, inv_ref)
+    if precheck_failure is not None:
+        return precheck_failure
 
     try:
         lines, expected_untaxed, expected_tax, expected_total = _normalize_invoice_payload(invoice)
     except (TypeError, ValueError, KeyError) as exc:
-        return _result("error", inv_ref, None, "INVALID_INPUT", f"Invalid line items in JSON: {exc}")
+        return _result("rejected", inv_ref, None, "INVALID_INPUT", f"Invalid line items in JSON: {exc}", error_codes=["INVALID_INPUT"])
 
     if not inv_ref or not invoice.get("customer") or not lines:
-        return _result("error", inv_ref, None, "INVALID_INPUT", "JSON must include invoice_number, customer, and lines/items.")
+        return _result("rejected", inv_ref, None, "INVALID_INPUT", "JSON must include invoice_number, customer, and lines/items.", error_codes=["INVALID_INPUT"])
 
     try:
         from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -610,6 +745,10 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
             "PLAYWRIGHT_NOT_INSTALLED",
             "Playwright is not installed. Run 'pip install playwright' and 'python -m playwright install chromium'.",
         )
+
+    odoo_url = os.environ["ODOO_URL"].strip()
+    odoo_user = os.environ["ODOO_USER"].strip()
+    odoo_password = os.environ["ODOO_PASSWORD"].strip()
 
     current_step = "launch"
     with sync_playwright() as p:
@@ -758,22 +897,27 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
                 row.wait_for(state="visible", timeout=STEP_TIMEOUT_MS)
 
                 expected_prod = str(line["product"]).strip()
-                if _select_line_product(page, row, expected_prod):
+                line_used_force, prod_settled, settled_desc = _select_line_product(page, row, expected_prod)
+                if line_used_force:
                     used_force = True
-                page.wait_for_timeout(300)
 
-                # Read back cell text immediately after picking the product option.
-                picked_state = _read_line_values(row)
-                if expected_prod.casefold() not in picked_state["description"].casefold():
+                # Fail closed if the product cell never settled (2 matching reads 300ms apart) or mismatches.
+                if not prod_settled or expected_prod.casefold() not in settled_desc.casefold():
                     _save_named_screenshot(page, "fill_lines_failed.png")
                     _save_invoice_lines_html(page)
+                    err_msg = (
+                        f"Line {idx + 1} product cell did not settle within {STEP_TIMEOUT_MS // 1000}s: "
+                        f"got {settled_desc!r}, expected {expected_prod!r}."
+                        if not prod_settled
+                        else f"Line {idx + 1} product cell mismatch after picking: "
+                        f"got {settled_desc!r}, expected {expected_prod!r}."
+                    )
                     return _result(
                         "error",
                         None,
                         None,
                         "LINE_VERIFICATION_FAILED",
-                        f"Line {idx + 1} product cell mismatch after picking: "
-                        f"got {picked_state['description']!r}, expected {expected_prod!r}.",
+                        err_msg,
                         used_force=used_force,
                     )
 
@@ -838,7 +982,13 @@ def create_odoo_invoice(invoice: dict, headed: bool = False, dry_run: bool = Fal
                     used_force=used_force,
                 )
 
-            if ui_untaxed != expected_untaxed or ui_tax != expected_tax:
+            from agent.odoo_readonly import TOTAL_TOLERANCE
+
+            if (
+                abs(ui_untaxed - expected_untaxed) > TOTAL_TOLERANCE
+                or abs(ui_tax - expected_tax) > TOTAL_TOLERANCE
+                or abs(ui_total - expected_total) > TOTAL_TOLERANCE
+            ):
                 _save_screenshot(page, inv_ref, "99_total_mismatch")
                 return _result(
                     "error",

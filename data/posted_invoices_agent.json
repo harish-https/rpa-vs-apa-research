@@ -1,1 +1,42 @@
-{}
+{
+  "e3d4597c5421b76a78111fa886149e21bd61494b1d186511e7de819681794d55": {
+    "state": "posted",
+    "invoice_number": "BM-001",
+    "customer": "Test Customer One",
+    "date": "20260401",
+    "total": 118.0,
+    "timestamp": "2026-12-16T10:32:34Z",
+    "external_id": "INV/26-27/0005",
+    "posted_timestamp": "2026-12-16T10:33:18Z"
+  },
+  "0cf5324f6c4ab01041544398baac112603bf601508ed205ab0af501e5cae866e": {
+    "state": "posted",
+    "invoice_number": "BM-003",
+    "customer": "Test Customer One",
+    "date": "20260401",
+    "total": 295.0,
+    "timestamp": "2026-12-16T10:35:12Z",
+    "external_id": "INV/26-27/0006",
+    "posted_timestamp": "2026-12-16T10:35:55Z"
+  },
+  "d8e49fc928adebb40d89480dbb094b84b1a3c48b004223aa0e2bc894a3b4bf99": {
+    "state": "posted",
+    "invoice_number": "BM-004",
+    "customer": "Test Customer One",
+    "date": "20260401",
+    "total": 354.0,
+    "timestamp": "2026-12-16T10:37:19Z",
+    "external_id": "INV/26-27/0007",
+    "posted_timestamp": "2026-12-16T10:38:02Z"
+  },
+  "3dda45b00558d80d66acc85a2730977d2e25750cab4ee1459333ce2b4cfdcbe6": {
+    "state": "posted",
+    "invoice_number": "BM-005",
+    "customer": "Test Customer One",
+    "date": "20260401",
+    "total": 413.0,
+    "timestamp": "2026-12-16T10:39:11Z",
+    "external_id": "INV/26-27/0008",
+    "posted_timestamp": "2026-12-16T10:39:51Z"
+  }
+}

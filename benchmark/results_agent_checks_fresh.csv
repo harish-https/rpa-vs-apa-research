@@ -1,0 +1,16 @@
+file,invoice_number,expected,actual_status,error_code,error_codes,validation_passed,seconds,tokens,steps,read_retries,verdict
+BM-101.json,BM-101,should_post,checks_passed,,,True,104.25,2988,5,0,correct
+BM-102.json,BM-102,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,79.19,1459,3,0,unknown
+BM-103.json,BM-103,should_post,checks_passed,,,True,115.29,2953,5,0,correct
+BM-104.json,BM-104,should_post,checks_passed,,,True,98.67,2971,5,0,correct
+BM-105.json,BM-105,should_post,checks_passed,,,True,190.81,2911,5,0,correct
+BM-106.json,BM-106,should_post,checks_passed,,,True,254.66,2946,5,0,correct
+BM-107.json,BM-107,should_post,checks_passed,,,True,66.67,3018,5,0,correct
+BM-108.json,BM-108,should_post,checks_passed,,,True,73.5,2874,5,0,correct
+BM-109.json,BM-109,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,107.61,1455,3,0,unknown
+BM-110.json,BM-110,should_post,checks_passed,,,True,207.52,2877,5,0,correct
+BM-111.json,BM-111,should_post,checks_passed,,,True,191.37,3025,5,0,correct
+BM-112.json,BM-112,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,118.39,1482,3,0,unknown
+BM-113.json,BM-113,should_post,error,LLM_UNAVAILABLE,LLM_UNAVAILABLE,False,149.17,0,0,0,unknown
+BM-114.json,BM-114,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,177.06,3029,5,0,unknown
+BM-115.json,BM-115,should_post,unknown,ODOO_TIMEOUT,ODOO_TIMEOUT,False,139.7,1457,3,0,unknown

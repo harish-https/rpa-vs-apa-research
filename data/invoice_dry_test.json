@@ -1,0 +1,28 @@
+{
+  "invoice_number": "INV-DRY-01",
+  "date": "20260401",
+  "customer": "Test Customer One",
+  "sales_ledger": "Sales",
+  "tax_rate": 18,
+  "tax_ledgers": [
+    "Output CGST",
+    "Output SGST"
+  ],
+  "items": [
+    {
+      "name": "Item A",
+      "qty": 3,
+      "rate": 100.0
+    },
+    {
+      "name": "Item B",
+      "qty": 1,
+      "rate": 250.0
+    },
+    {
+      "name": "Item C",
+      "qty": 3,
+      "rate": 50.0
+    }
+  ]
+}
